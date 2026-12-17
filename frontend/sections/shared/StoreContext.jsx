@@ -42,12 +42,14 @@ export function StoreProvider({ children }) {
   }, []);
 
   const apiFetch = useCallback(async (url, options = {}) => {
+    const apiBase = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
+    const targetUrl = apiBase && url.startsWith('/api') ? `${apiBase}${url}` : url;
     const headers = {
       'Content-Type': 'application/json',
       'X-Session-Id': sessionId,
       ...(options.headers || {})
     };
-    const res = await fetch(url, { ...options, headers });
+    const res = await fetch(targetUrl, { ...options, headers });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       throw new Error(data.error || 'Something went wrong. Please try again.');

@@ -2,8 +2,11 @@ const fs = require('fs');
 const path = require('path');
 const initSqlJs = require('sql.js');
 
-const DATA_DIR = path.join(__dirname, 'data');
-const DB_PATH = path.join(DATA_DIR, 'orchley.sqlite');
+const DEFAULT_DATA_DIR = process.env.VERCEL ? '/tmp' : path.join(__dirname, 'data');
+const DB_PATH = process.env.DB_PATH
+  ? path.resolve(__dirname, process.env.DB_PATH)
+  : path.join(DEFAULT_DATA_DIR, 'orchley.sqlite');
+const DATA_DIR = path.dirname(DB_PATH);
 
 let db = null;
 
@@ -625,7 +628,9 @@ function migrateExistingOrders() {
  */
 async function initDatabase() {
   if (db) return db;
-  const SQL = await initSqlJs();
+  const SQL = await initSqlJs({
+    locateFile: (file) => path.join(path.dirname(require.resolve('sql.js')), file)
+  });
   if (fs.existsSync(DB_PATH)) {
     const buffer = fs.readFileSync(DB_PATH);
     db = new SQL.Database(buffer);

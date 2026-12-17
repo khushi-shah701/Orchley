@@ -3,6 +3,8 @@ frontend/dist/
 data/*.sqlite
 data/*.sqlite.*
 .env
+.env.local
+.env.*.local
 *.log
 .DS_Store
 Thumbs.db

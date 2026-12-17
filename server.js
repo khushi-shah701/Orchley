@@ -2,11 +2,37 @@ const fs = require('fs');
 const http = require('http');
 const path = require('path');
 const express = require('express');
+
+/**
+ * Load key=value pairs from .env without overriding already-set environment variables.
+ */
+function loadEnvFile(envFilePath) {
+  if (!fs.existsSync(envFilePath)) return;
+  const lines = fs.readFileSync(envFilePath, 'utf-8').split(/\r?\n/);
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) continue;
+    const eqIdx = line.indexOf('=');
+    if (eqIdx <= 0) continue;
+    const key = line.slice(0, eqIdx).trim();
+    let val = line.slice(eqIdx + 1).trim();
+    if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+      val = val.slice(1, -1);
+    }
+    if (!(key in process.env)) {
+      process.env[key] = val;
+    }
+  }
+}
+
+loadEnvFile(path.join(__dirname, '.env'));
+
 const { initDatabase, all, get, run, saveDb, upsertCustomer, insertOrderItems } = require('./db');
 
 const app = express();
 const PORT = process.env.PORT || 3001;
 const IS_PROD = process.env.NODE_ENV === 'production';
+const ALLOWED_ORIGIN = (process.env.ALLOWED_ORIGIN || '').trim();
 const DIST_DIR = path.join(__dirname, 'frontend', 'dist');
 const INDEX_HTML_PATH = path.join(__dirname, 'frontend', 'index.html');
 
@@ -14,6 +40,20 @@ let viteServer = null;
 let frontendMiddleware = (req, res, next) => next();
 
 app.use(express.json());
+if (ALLOWED_ORIGIN) {
+  app.use((req, res, next) => {
+    const origin = req.headers.origin;
+    if (origin && (ALLOWED_ORIGIN === '*' || ALLOWED_ORIGIN.split(',').map((s) => s.trim()).includes(origin))) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,DELETE,OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type,X-Session-Id');
+    }
+    if (req.method === 'OPTIONS') {
+      return res.sendStatus(204);
+    }
+    return next();
+  });
+}
 app.use((req, res, next) => {
   if (req.path === '/' || req.path.endsWith('.html') || req.path.endsWith('.js') || req.path.endsWith('.jsx') || req.path.endsWith('.css') || !req.path.includes('.')) {
     res.setHeader('Cache-Control', 'no-store');
@@ -858,17 +898,21 @@ async function start() {
   });
 }
 
-process.on('uncaughtException', (err) => {
-  console.error('Uncaught error:', err);
-  process.exit(1);
-});
+if (require.main === module) {
+  process.on('uncaughtException', (err) => {
+    console.error('Uncaught error:', err);
+    process.exit(1);
+  });
 
-process.on('unhandledRejection', (err) => {
-  console.error('Unhandled rejection:', err);
-  process.exit(1);
-});
+  process.on('unhandledRejection', (err) => {
+    console.error('Unhandled rejection:', err);
+    process.exit(1);
+  });
 
-start().catch((err) => {
-  console.error('Failed to start server:', err);
-  process.exit(1);
-});
+  start().catch((err) => {
+    console.error('Failed to start server:', err);
+    process.exit(1);
+  });
+}
+
+module.exports = { app };
